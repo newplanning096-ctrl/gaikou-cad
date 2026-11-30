@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="外構CAD">
+<meta name="theme-color" content="#14213d">
+<title>外構CAD</title>
+<style>
+  :root{--navy:#14213d;--gold:#c9a227;--line:#d9dde5;--muted:#6b7385}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:linear-gradient(160deg,#14213d 0%,#1f3160 60%,#2c4377 100%);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;color:#1b1f2a}
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}
+  .card{background:#fff;border-radius:16px;width:min(440px,100%);padding:26px 22px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .logo{font-weight:800;font-size:22px;color:var(--navy);letter-spacing:.04em;margin-bottom:4px}
+  .logo b{color:var(--gold)}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+  h2{font-size:17px;margin:0 0 10px;color:var(--navy)}
+  p{line-height:1.75;font-size:14px;margin:8px 0}
+  label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 4px}
+  input{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px}
+  input:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+  .code{font-size:26px;letter-spacing:10px;text-align:center;font-family:ui-monospace,Menlo,monospace}
+  button{width:100%;border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:700;margin-top:18px;cursor:pointer}
+  .pri{background:var(--navy);color:#fff}.gold{background:var(--gold);color:var(--navy)}.ghost{background:#eef0f4;color:var(--navy);margin-top:10px}
+  button[disabled]{opacity:.5}
+  .msg{background:#fff4f2;color:#9e2a2b;border-radius:8px;padding:9px 12px;font-size:13px;margin-top:12px;display:none}
+  .note{background:#f4f5f7;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#444;line-height:1.7;margin-top:14px}
+  .spin{width:34px;height:34px;border:4px solid #e3e6ec;border-top-color:var(--gold);border-radius:50%;animation:sp 1s linear infinite;margin:14px auto}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .center{text-align:center}
+  .muted{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="card"><div class="logo">外構<b>CAD</b></div><div class="sub">図面から見積まで</div><div id="v"><div class="spin"></div><p class="center muted">確認しています…</p></div></div>
+<script>
+(function () {
+'use strict';
+/* ▼ GAS をウェブアプリとしてデプロイしたときの URL を貼り付けてください */
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbz10wg5Jlp4rzzeAVR_SvUDGyb4IakYmjsyDhger0k7fs0R1qqPNHab_qRp_5rlNjbb/exec';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function deviceKey() {
+  let k = localStorage.getItem('gcad_device');
+  if (!k || !/^[a-f0-9]{32,64}$/.test(k)) { const a = new Uint8Array(24); crypto.getRandomValues(a); k = [...a].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gcad_device', k); }
+  return k;
+}
+const KEY = deviceKey();
+async function call(action, data = {}, timeout = 40000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeout);
+  let r;
+  try { r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, device: KEY }, data)), redirect: 'follow', signal: ctl.signal }); }
+  catch (e) { throw Object.assign(new Error('サーバーに接続できませんでした。電波の良い所でもう一度お試しください'), { net: true }); }
+  finally { clearTimeout(t); }
+  const j = await r.json().catch(() => { throw new Error('サーバーの応答を読み取れませんでした'); });
+  if (!j.ok) throw Object.assign(new Error(j.error || 'エラー'), { code: j.code });
+  return j;
+}
+function show(html) { $('#v').innerHTML = html; }
+function err(m) { const el = $('#msg'); if (el) { el.textContent = m; el.style.display = 'block'; } else alert(m); }
+const savedEmail = () => localStorage.getItem('gcad_email') || '';
+
+/* ---------- 起動：アプリ本体を受け取って開く ---------- */
+function boot(html) {
+  localStorage.setItem('gcad_cloud', JSON.stringify({ url: GAS_URL, device: KEY }));
+  localStorage.setItem('gcad_ok', String(Date.now()));
+  document.open(); document.write(html); document.close();
+}
+async function loadApp(ver) {
+  let cache = null; try { cache = JSON.parse(localStorage.getItem('gcad_app') || 'null'); } catch (e) { }
+  if (cache && cache.ver && cache.ver === ver) return boot(cache.html);
+  show('<div class="spin"></div><p class="center muted">アプリを読み込んでいます…</p>');
+  const r = await call('app', {}, 90000);
+  try { localStorage.setItem('gcad_app', JSON.stringify({ ver: r.ver, html: r.html })); } catch (e) { }
+  boot(r.html);
+}
+
+/* ---------- 画面 ---------- */
+function formView() {
+  show(`<h2>ご利用の申請</h2><p>はじめてお使いになる方は、申請してください。承認されると、この画面からそのまま使えるようになります。</p>
+    <label>メールアドレス</label><input id="em" type="email" autocomplete="email" inputmode="email" value="${esc(savedEmail())}">
+    <label>お名前</label><input id="nm" autocomplete="name">
+    <label>会社名・屋号</label><input id="co" autocomplete="organization">
+    <div id="msg" class="msg"></div><button class="pri" id="go">申請する</button>
+    <div class="note">すでに承認済みで、<b>別の端末</b>で使う方は、メールアドレスだけ入力して「申請する」を押してください。ご本人宛てに確認コードが届きます（1人2台まで）。</div>`);
+  $('#go').onclick = async () => {
+    const email = $('#em').value.trim(); if (!email) return err('メールアドレスを入力してください');
+    $('#go').disabled = true; localStorage.setItem('gcad_email', email);
+    try { const r = await call('apply', { email, name: $('#nm').value.trim(), company: $('#co').value.trim(), ua: navigator.userAgent }); route(r.status, r); }
+    catch (e) { err(e.message); $('#go').disabled = false; }
+  };
+}
+let pollT = 0;
+function pendingView() {
+  show(`<h2>承認をお待ちください</h2><p>申請を受け付けました。管理者が承認すると、この画面から自動でアプリが開きます。</p><div class="spin"></div><p class="center muted">承認されたか、自動で確認しています</p><button class="ghost" id="chk">今すぐ確認する</button><button class="ghost" id="back">申請内容をやり直す</button>`);
+  $('#chk').onclick = () => start(); $('#back').onclick = () => { clearTimeout(pollT); formView(); };
+  clearTimeout(pollT); pollT = setTimeout(start, 15000);
+}
+function codeView() {
+  const email = savedEmail();
+  show(`<h2>確認コードを入力</h2><p><b>${esc(email)}</b> 宛てに、6桁の確認コードを送りました。メールに届いた番号を入力してください（10分間有効）。</p>
+    <input id="cd" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><div id="msg" class="msg"></div>
+    <button class="pri" id="ok">確認する</button><button class="ghost" id="re">コードを送り直す</button><button class="ghost" id="back">メールアドレスを変える</button>`);
+  $('#cd').focus();
+  $('#ok').onclick = async () => { $('#ok').disabled = true; try { const r = await call('verifyCode', { email, code: $('#cd').value }); route(r.status, r); } catch (e) { err(e.message); $('#ok').disabled = false; if (e.code === 'expired') setTimeout(formView, 2500); } };
+  $('#re').onclick = async () => { try { await call('apply', { email, ua: navigator.userAgent }); err('確認コードを送り直しました'); } catch (e) { err(e.message); } };
+  $('#back').onclick = formView;
+}
+function route(status, r = {}) {
+  clearTimeout(pollT);
+  if (status === 'approved') return loadApp(r.ver).catch(e => show(`<h2>読み込めませんでした</h2><p>${esc(e.message)}</p><button class="pri" onclick="__ld.start()">もう一度</button>`));
+  if (status === 'pending') return pendingView();
+  if (status === 'code') return codeView();
+  if (status === 'limit') return show(`<h2>端末の上限に達しています</h2><p>このメールアドレスでは、すでに${r.max || 2}台の端末が登録されています。<br>使わなくなった端末の登録を外す場合は、管理者にご連絡ください。</p><button class="ghost" onclick="__ld.formView()">戻る</button>`);
+  if (status === 'denied') return show(`<h2>ご利用いただけません</h2><p>申請は承認されませんでした。詳しくは管理者にお問い合わせください。</p>`);
+  if (status === 'stopped') return show(`<h2>ご利用が停止されています</h2><p>この端末（またはアカウント）のご利用は停止されています。管理者にお問い合わせください。</p>`);
+  return formView();
+}
+async function start() {
+  if (/ここに/.test(GAS_URL)) return show('<h2>設定が必要です</h2><p>index.html の GAS_URL に、GAS のウェブアプリのURLを入れてください。</p>');
+  try { const r = await call('state'); route(r.status, r); }
+  catch (e) {
+    // 圏外：14日以内に承認を確認できていれば、保存済みのアプリで開く
+    let cache = null; try { cache = JSON.parse(localStorage.getItem('gcad_app') || 'null'); } catch (x) { }
+    const ok = +localStorage.getItem('gcad_ok') || 0;
+    if (e.net && cache && Date.now() - ok < 14 * 864e5) return boot(cache.html);
+    show(`<h2>接続できませんでした</h2><p>${esc(e.message)}</p><button class="pri" onclick="__ld.start()">もう一度</button>`);
+  }
+}
+window.__ld = { start, formView };
+start();
+})();
+</script>
+</body>
+</html>
