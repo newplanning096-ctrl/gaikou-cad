@@ -41,7 +41,7 @@
 (function () {
 'use strict';
 /* ▼ GAS をウェブアプリとしてデプロイしたときの URL を貼り付けてください */
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbz10wg5Jlp4rzzeAVR_SvUDGyb4IakYmjsyDhger0k7fs0R1qqPNHab_qRp_5rlNjbb/exec';
+const GAS_URL = 'ここにウェブアプリのURL';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -66,18 +66,19 @@ function err(m) { const el = $('#msg'); if (el) { el.textContent = m; el.style.d
 const savedEmail = () => localStorage.getItem('gcad_email') || '';
 
 /* ---------- 起動：アプリ本体を受け取って開く ---------- */
-function boot(html) {
+function boot(html, plan) {
+  if (plan) localStorage.setItem('gcad_plan', plan === 'pro' ? 'pro' : 'trial');
   localStorage.setItem('gcad_cloud', JSON.stringify({ url: GAS_URL, device: KEY }));
   localStorage.setItem('gcad_ok', String(Date.now()));
   document.open(); document.write(html); document.close();
 }
-async function loadApp(ver) {
+async function loadApp(ver, plan) {
   let cache = null; try { cache = JSON.parse(localStorage.getItem('gcad_app') || 'null'); } catch (e) { }
-  if (cache && cache.ver && cache.ver === ver) return boot(cache.html);
+  if (cache && cache.ver && cache.ver === ver) return boot(cache.html, plan);
   show('<div class="spin"></div><p class="center muted">アプリを読み込んでいます…</p>');
   const r = await call('app', {}, 90000);
   try { localStorage.setItem('gcad_app', JSON.stringify({ ver: r.ver, html: r.html })); } catch (e) { }
-  boot(r.html);
+  boot(r.html, plan);
 }
 
 /* ---------- 画面 ---------- */
@@ -113,7 +114,7 @@ function codeView() {
 }
 function route(status, r = {}) {
   clearTimeout(pollT);
-  if (status === 'approved') return loadApp(r.ver).catch(e => show(`<h2>読み込めませんでした</h2><p>${esc(e.message)}</p><button class="pri" onclick="__ld.start()">もう一度</button>`));
+  if (status === 'approved') return loadApp(r.ver, r.plan).catch(e => show(`<h2>読み込めませんでした</h2><p>${esc(e.message)}</p><button class="pri" onclick="__ld.start()">もう一度</button>`));
   if (status === 'pending') return pendingView();
   if (status === 'code') return codeView();
   if (status === 'limit') return show(`<h2>端末の上限に達しています</h2><p>このメールアドレスでは、すでに${r.max || 2}台の端末が登録されています。<br>使わなくなった端末の登録を外す場合は、管理者にご連絡ください。</p><button class="ghost" onclick="__ld.formView()">戻る</button>`);
